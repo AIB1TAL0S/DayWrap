@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Refuses a commit that would publish a personal email address or an API key.
+# Enable: git config core.hooksPath githooks
+set -o pipefail
+staged=$(git diff --cached --name-only --diff-filter=ACMR | grep -vE '\.(png|jpg|jpeg|gif|webp|svg)$' || true)
+[ -z "$staged" ] && exit 0
+
+# Real mail providers only; example.com / example.org / test.com are fine.
+EMAIL='[A-Za-z0-9._%+-]+@(gmail|protonmail|proton\.me|pm\.me|outlook|hotmail|yahoo|icloud|fastmail)\.[a-z]{2,}'
+# Common key shapes: Brevo, OpenAI-style, Kilo, Slack, GitHub, AWS, Stripe, Google.
+KEYS='(xkeysib-[A-Za-z0-9-]{16,}|sk-[A-Za-z0-9_-]{20,}|kg_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|gh[pousr]_[A-Za-z0-9]{30,}|AKIA[0-9A-Z]{16}|sk_live_[A-Za-z0-9]{20,}|AIza[0-9A-Za-z_-]{30,})'
+
+bad=$(echo "$staged" | xargs -r grep -nE "$EMAIL|$KEYS" 2>/dev/null || true)
+if [ -n "$bad" ]; then
+  echo "✗ pre-commit: refusing to commit — personal email or API key detected:" >&2
+  echo "$bad" | sed 's/^/    /' >&2
+  echo "  Use you@example.com / sender@example.com placeholders. Secrets belong in n8n credentials, never in the repo." >&2
+  exit 1
+fi
+exit 0

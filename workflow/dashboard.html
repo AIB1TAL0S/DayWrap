@@ -1,0 +1,82 @@
+<!doctype html>
+<!-- DayWrap dashboard shell. The Code node fills the placeholders below. Chart.js from CDN; no build step. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DayWrap</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+<style>
+  :root { color-scheme: light dark; --fg:#1b1f24; --muted:#6b7280; --border:#e5e7eb; --surface:#fff; --accent:#2563eb; --ok:#059669; --warn:#d97706; --bad:#dc2626; }
+  @media (prefers-color-scheme: dark) { :root { --fg:#e5e7eb; --muted:#9ca3af; --border:#374151; --surface:#111827; --accent:#60a5fa; --ok:#34d399; --warn:#fbbf24; --bad:#f87171; } }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:24px; font:14px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--fg); background:var(--surface); }
+  h1 { font-size:20px; margin:0 0 4px; }
+  .sub { color:var(--muted); margin:0 0 20px; }
+  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin-bottom:24px; }
+  .card { border:1px solid var(--border); border-radius:10px; padding:12px 14px; }
+  .card .k { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.04em; }
+  .card .v { font-size:24px; font-weight:600; font-variant-numeric:tabular-nums; }
+  .card .n { color:var(--muted); font-size:12px; }
+  .ok { color:var(--ok); } .warn { color:var(--warn); } .bad { color:var(--bad); }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  @media (max-width:760px) { .grid { grid-template-columns:1fr; } }
+  .panel { border:1px solid var(--border); border-radius:10px; padding:14px; }
+  .panel h2 { font-size:14px; margin:0 0 10px; color:var(--muted); font-weight:600; }
+  table { width:100%; border-collapse:collapse; margin-top:20px; font-variant-numeric:tabular-nums; }
+  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--border); white-space:nowrap; }
+  th { color:var(--muted); font-weight:600; font-size:12px; text-transform:uppercase; letter-spacing:.04em; }
+  td.r, th.r { text-align:right; }
+  .empty { color:var(--muted); padding:40px 0; text-align:center; }
+</style>
+</head>
+<body>
+<h1>DayWrap</h1>
+<p class="sub" id="sub"></p>
+<div class="cards" id="cards"></div>
+<div class="grid">
+  <div class="panel"><h2>Tracked hours per day</h2><canvas id="hours" height="160"></canvas></div>
+  <div class="panel"><h2>Productive time %</h2><canvas id="pct" height="160"></canvas></div>
+</div>
+<div class="panel"><h2>Reports</h2><div id="table"></div></div>
+<script>
+const ROWS = __DATA__;
+const $ = (s) => document.querySelector(s);
+const fmt = (n, d = 1) => Number(n ?? 0).toFixed(d);
+const label = (iso) => { const d = new Date(iso + 'T00:00:00'); return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); };
+const badge = (r) => r.path === 'no data' ? '<span class="warn">no data</span>' : r.aiAccepted ? '<span class="ok">AI</span>' : '<span class="warn">numbers only</span>';
+
+const rows = [...ROWS].sort((a, b) => a.date.localeCompare(b.date));
+const last = rows[rows.length - 1];
+const n = rows.length;
+const days = rows.filter((r) => r.path !== 'no data');
+const sum = (k) => days.reduce((s, r) => s + Number(r[k] || 0), 0);
+const avg = (k) => days.length ? sum(k) / days.length : 0;
+const aiRate = n ? Math.round(100 * rows.filter((r) => r.aiAccepted).length / n) : 0;
+const mockDays = rows.filter((r) => r.mock).length;
+
+$('#sub').textContent = n
+  ? `Last ${n} report${n > 1 ? 's' : ''} · latest ${label(last.date)}${last.mock ? ' (sample data)' : ''}${mockDays ? ` · ${mockDays} in mock mode` : ''}`
+  : 'No reports logged yet. Run the DayWrap Report workflow once.';
+$('#cards').innerHTML = [
+  ['Avg tracked / day', `${fmt(avg('trackedH'))} h`, `${days.length} day${days.length === 1 ? '' : 's'} with data`],
+  ['Avg productive', `${fmt(avg('productivePct'), 0)} %`, `${fmt(avg('productiveH'))} h productive`],
+  ['AI summary rate', `${aiRate} %`, `${rows.filter((r) => r.aiAccepted).length} of ${n} accepted`],
+  ['Long days flagged', String(sum('longDayCount')), `${sum('lowDataCount')} low-data flags`]
+].map(([k, v, note]) => `<div class="card"><div class="k">${k}</div><div class="v">${v}</div><div class="n">${note}</div></div>`).join('');
+
+// Chart.js v4 reads scales and plugins under `options`, not at the top level of the config.
+const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const options = (scales) => ({ responsive: true, scales });
+new Chart($('#hours'), { type: 'bar', options: options({ y: { beginAtZero: true } }), data: { labels: rows.map((r) => label(r.date)), datasets: [
+  { label: 'Tracked', data: rows.map((r) => Number(r.trackedH || 0)), backgroundColor: css('--accent') },
+  { label: 'Productive', data: rows.map((r) => Number(r.productiveH || 0)), backgroundColor: css('--ok') } ] } });
+new Chart($('#pct'), { type: 'line', options: options({ y: { min: 0, max: 100, ticks: { callback: (v) => v + '%' } } }), data: { labels: rows.map((r) => label(r.date)), datasets: [
+  { label: 'Productive %', data: rows.map((r) => r.path === 'no data' ? null : Number(r.productivePct || 0)), borderColor: css('--accent'), tension: .3, spanGaps: true } ] } });
+
+$('#table').innerHTML = n ? `<table><thead><tr><th>Date</th><th class="r">Tracked</th><th class="r">Active</th><th class="r">Idle</th><th class="r">Productive</th><th class="r">People</th><th class="r">Long</th><th class="r">Low data</th><th>Summary</th></tr></thead><tbody>${
+  [...rows].reverse().map((r) => `<tr><td>${label(r.date)}${r.mock ? ' <span class="warn">mock</span>' : ''}</td><td class="r">${fmt(r.trackedH)}</td><td class="r">${fmt(r.activeH)}</td><td class="r">${fmt(r.idleH)}</td><td class="r">${fmt(r.productivePct, 0)}%</td><td class="r">${r.headcount ?? 0}</td><td class="r">${r.longDayCount ?? 0}</td><td class="r">${r.lowDataCount ?? 0}</td><td>${badge(r)}</td></tr>`).join('')
+}</tbody></table>` : '<div class="empty">Nothing to show yet.</div>';
+</script>
+</body>
+</html>

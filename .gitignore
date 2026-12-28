@@ -1,0 +1,23 @@
+# Generated workflow sources — rebuild with `node workflow/build.mjs` and `node workflow/build-dashboard.mjs`.
+# Never commit: a rebuild embeds whatever addresses/keys are in the generator at that moment.
+# (daywrap-errors.sdk.ts is hand-written, not generated, so it stays tracked.)
+workflow/daywrap-report.sdk.ts
+workflow/daywrap-dashboard.sdk.ts
+
+# Credentials and local settings
+*.json
+!workflow/package.json
+.env
+.env.*
+creds*.json
+*.cred
+
+# Scratch exports
+graph.json
+*.svg.tmp
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
